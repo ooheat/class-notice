@@ -1,0 +1,133 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+class RoomApiService {
+  static const String _defaultBaseUrl =
+      'https://class-notice-api-h7emeegnhsc0b8dx.eastasia-01.azurewebsites.net/api';
+  static const String _tokenKey = 'auth_token';
+
+  final String baseUrl;
+
+  RoomApiService({String? baseUrl})
+    : baseUrl =
+          (baseUrl ?? const String.fromEnvironment('API_BASE_URL')).isNotEmpty
+          ? (baseUrl ?? const String.fromEnvironment('API_BASE_URL'))
+          : _defaultBaseUrl;
+
+  Future<Map<String, dynamic>> createRoom({
+    required String roomName,
+    required String roomPassword,
+    required String schoolCode,
+    required String schoolName,
+    required String schoolLevel,
+    required String province,
+    required String grade,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString(_tokenKey);
+    if (token == null || token.isEmpty) {
+      return {'ok': false, 'message': '로그인 정보가 없어요. 다시 로그인해주세요.'};
+    }
+
+    final response = await http.post(
+      Uri.parse('$baseUrl/rooms/create'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'roomName': roomName,
+        'roomPassword': roomPassword,
+        'schoolCode': schoolCode,
+        'schoolName': schoolName,
+        'schoolLevel': schoolLevel,
+        'province': province,
+        'grade': grade,
+      }),
+    );
+
+    final body = _decodeJson(response.body);
+    if (response.statusCode >= 400 || body['success'] != true) {
+      return {'ok': false, 'message': body['message'] ?? '방 생성에 실패했어요.'};
+    }
+
+    return {
+      'ok': true,
+      'message': body['message'] ?? '방이 생성됐어요.',
+      'room': body['room'],
+    };
+  }
+
+  Future<Map<String, dynamic>> joinRoom({
+    required String roomName,
+    required String roomPassword,
+    required String schoolCode,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString(_tokenKey);
+    if (token == null || token.isEmpty) {
+      return {'ok': false, 'message': '로그인 정보가 없어요. 다시 로그인해주세요.'};
+    }
+
+    final response = await http.post(
+      Uri.parse('$baseUrl/rooms/join'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({
+        'roomName': roomName,
+        'roomPassword': roomPassword,
+        'schoolCode': schoolCode,
+      }),
+    );
+
+    final body = _decodeJson(response.body);
+    if (response.statusCode >= 400 || body['success'] != true) {
+      return {'ok': false, 'message': body['message'] ?? '방 입장에 실패했어요.'};
+    }
+
+    return {
+      'ok': true,
+      'message': body['message'] ?? '방 입장에 성공했어요.',
+      'room': body['room'],
+    };
+  }
+
+  Future<Map<String, dynamic>> leaveRoom({required String roomId}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString(_tokenKey);
+    if (token == null || token.isEmpty) {
+      return {'ok': false, 'message': '로그인 정보가 없어요. 다시 로그인해주세요.'};
+    }
+
+    final response = await http.post(
+      Uri.parse('$baseUrl/rooms/leave'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'roomId': roomId}),
+    );
+
+    final body = _decodeJson(response.body);
+    if (response.statusCode >= 400 || body['success'] != true) {
+      return {'ok': false, 'message': body['message'] ?? '방 나가기에 실패했어요.'};
+    }
+
+    return {'ok': true, 'message': body['message'] ?? '방에서 나갔어요.'};
+  }
+
+  Map<String, dynamic> _decodeJson(String source) {
+    if (source.isEmpty) {
+      return <String, dynamic>{};
+    }
+    try {
+      return jsonDecode(source) as Map<String, dynamic>;
+    } catch (_) {
+      return <String, dynamic>{};
+    }
+  }
+}

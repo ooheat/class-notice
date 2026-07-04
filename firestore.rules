@@ -1,0 +1,27 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function is_signed_in() {
+      return request.auth != null;
+    }
+
+    match /users/{userId} {
+      allow create: if is_signed_in()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['name', 'user_id', 'created_at'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.user_id is string
+        && request.resource.data.user_id.matches('^[a-zA-Z0-9]{6,}$')
+        && request.resource.data.created_at == request.time;
+
+      allow read: if is_signed_in() && request.auth.uid == userId;
+      allow update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
