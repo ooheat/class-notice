@@ -12,6 +12,7 @@ class AuthApiService {
   static const String _displayNameKey = 'auth_display_name';
   static const String _emailKey = 'auth_email';
   static const String _joinedRoomInfoKey = 'joined_room_info';
+  static const String _schoolInfoKey = 'school_info';
 
   final String baseUrl;
 
@@ -141,6 +142,35 @@ class AuthApiService {
     await prefs.remove(_displayNameKey);
     await prefs.remove(_emailKey);
     await prefs.remove(_joinedRoomInfoKey);
+    await prefs.remove(_schoolInfoKey);
+  }
+
+  Future<Map<String, dynamic>> saveSchoolInfo(
+    Map<String, dynamic> schoolInfo,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString(_tokenKey);
+    if (token == null || token.isEmpty) {
+      return {'ok': false, 'message': '로그인 정보가 없어요. 다시 로그인해주세요.'};
+    }
+
+    final response = await http.post(
+      Uri.parse('$baseUrl/users/school-info'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'schoolInfo': schoolInfo}),
+    );
+
+    final body = _decodeJson(response.body);
+    if (response.statusCode >= 400 || body['success'] != true) {
+      return {'ok': false, 'message': body['message'] ?? '학교 정보 저장에 실패했어요.'};
+    }
+
+    final saved = body['schoolInfo'] as Map<String, dynamic>? ?? schoolInfo;
+    await prefs.setString(_schoolInfoKey, jsonEncode(saved));
+    return {'ok': true, 'message': body['message'] ?? '학교 정보가 저장됐어요.'};
   }
 
   Future<void> _saveAuthData(Map<String, dynamic> body) async {
@@ -148,6 +178,7 @@ class AuthApiService {
     final token = body['token'] as String?;
     final user = body['user'] as Map<String, dynamic>?;
     final joinedRoom = body['joinedRoom'] as Map<String, dynamic>?;
+    final schoolInfo = body['schoolInfo'] as Map<String, dynamic>?;
 
     if (token != null && token.isNotEmpty) {
       await prefs.setString(_tokenKey, token);
@@ -172,6 +203,10 @@ class AuthApiService {
       await prefs.setString(_joinedRoomInfoKey, jsonEncode(joinedRoom));
     } else {
       await prefs.remove(_joinedRoomInfoKey);
+    }
+
+    if (schoolInfo != null) {
+      await prefs.setString(_schoolInfoKey, jsonEncode(schoolInfo));
     }
   }
 

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/school_model.dart';
+import '../services/auth_api_service.dart';
 import '../services/school_api_service.dart';
 
 class SchoolSelectionScreen extends StatefulWidget {
@@ -26,6 +27,7 @@ class _SchoolSelectionScreenState extends State<SchoolSelectionScreen>
 
   // 학교 이름 검색 텍스트 컨트롤러
   final TextEditingController _schoolNameController = TextEditingController();
+  final AuthApiService _authApiService = AuthApiService();
 
   // 리스트 (UI에 표시될 항목들)
   late List<SchoolLevel> _schoolLevels;
@@ -120,9 +122,9 @@ class _SchoolSelectionScreenState extends State<SchoolSelectionScreen>
         _selectedProvince == null ||
         _selectedSchool == null ||
         _selectedGrade == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('모든 항목을 선택해주세요')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('모든 항목을 선택해주세요')));
       return;
     }
 
@@ -138,14 +140,25 @@ class _SchoolSelectionScreenState extends State<SchoolSelectionScreen>
       );
 
       final schoolMap = schoolInfo.toMap();
-      // jsonEncode로 저장 (toString()은 JSON 형식이 아님)
+      final saveResult = await _authApiService.saveSchoolInfo(schoolMap);
+      if (!mounted) return;
+      if (saveResult['ok'] != true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(saveResult['message'] as String? ?? '저장 실패')),
+        );
+        return;
+      }
+
+      // 서버 저장 성공 후 로컬에도 저장
       await prefs.setString('school_info', jsonEncode(schoolMap));
 
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('${_selectedSchool!.schoolName} (${_selectedGrade!})가 저장되었습니다'),
+          content: Text(
+            '${_selectedSchool!.schoolName} (${_selectedGrade!})가 저장되었습니다',
+          ),
           backgroundColor: Colors.green,
         ),
       );
@@ -153,9 +166,9 @@ class _SchoolSelectionScreenState extends State<SchoolSelectionScreen>
       // 홈 화면으로 이동
       Navigator.of(context).pushReplacementNamed('/home');
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('저장 실패: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('저장 실패: $e')));
     }
   }
 
@@ -175,7 +188,6 @@ class _SchoolSelectionScreenState extends State<SchoolSelectionScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-
             // 🎓 1단계: 초중고 선택
             _buildStepCard(
               step: 1,
@@ -230,9 +242,9 @@ class _SchoolSelectionScreenState extends State<SchoolSelectionScreen>
                 ),
                 child: Text(
                   '완료',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: Colors.white,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleMedium?.copyWith(color: Colors.white),
                 ),
               ),
             ),
@@ -269,10 +281,7 @@ class _SchoolSelectionScreenState extends State<SchoolSelectionScreen>
             // 제목
             Row(
               children: [
-                Text(
-                  emoji,
-                  style: const TextStyle(fontSize: 24),
-                ),
+                Text(emoji, style: const TextStyle(fontSize: 24)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
@@ -316,7 +325,7 @@ class _SchoolSelectionScreenState extends State<SchoolSelectionScreen>
                     setState(() {
                       _selectedLevel = value;
                       _selectedSchool = null; // 초중고 변경 시 학교 초기화
-                      _selectedGrade = null;  // 학년도 초기화 (학년 범위가 달라짐)
+                      _selectedGrade = null; // 학년도 초기화 (학년 범위가 달라짐)
                       _schools = [];
                     });
                   },
@@ -338,10 +347,8 @@ class _SchoolSelectionScreenState extends State<SchoolSelectionScreen>
       value: _selectedProvince,
       items: _provinces
           .map(
-            (province) => DropdownMenuItem(
-              value: province,
-              child: Text(province.name),
-            ),
+            (province) =>
+                DropdownMenuItem(value: province, child: Text(province.name)),
           )
           .toList(),
       onChanged: (value) {
@@ -364,9 +371,7 @@ class _SchoolSelectionScreenState extends State<SchoolSelectionScreen>
           controller: _schoolNameController,
           decoration: InputDecoration(
             hintText: '학교 이름을 입력하세요 (예: 대구중학교)',
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 12,
               vertical: 10,
@@ -396,10 +401,9 @@ class _SchoolSelectionScreenState extends State<SchoolSelectionScreen>
         SizedBox(
           height: 44,
           child: FilledButton.tonal(
-            onPressed:
-                (_selectedLevel != null && _selectedProvince != null)
-                    ? _fetchSchools
-                    : null,
+            onPressed: (_selectedLevel != null && _selectedProvince != null)
+                ? _fetchSchools
+                : null,
             child: _isLoadingSchools
                 ? const SizedBox(
                     width: 20,
@@ -439,7 +443,8 @@ class _SchoolSelectionScreenState extends State<SchoolSelectionScreen>
                 itemCount: _schools.length,
                 itemBuilder: (context, index) {
                   final school = _schools[index];
-                  final isSelected = _selectedSchool?.schoolCode == school.schoolCode;
+                  final isSelected =
+                      _selectedSchool?.schoolCode == school.schoolCode;
 
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 8),
@@ -459,8 +464,10 @@ class _SchoolSelectionScreenState extends State<SchoolSelectionScreen>
                           });
                         },
                         trailing: isSelected
-                            ? Icon(Icons.check_circle,
-                                color: Theme.of(context).colorScheme.primary)
+                            ? Icon(
+                                Icons.check_circle,
+                                color: Theme.of(context).colorScheme.primary,
+                              )
                             : null,
                       ),
                     ),

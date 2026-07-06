@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/school_model.dart';
 import '../services/room_api_service.dart';
+import 'joined_room_screen.dart';
 
 class CreateRoomScreen extends StatefulWidget {
   const CreateRoomScreen({super.key});
@@ -59,9 +60,9 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
   Future<void> _createRoom() async {
     final schoolInfo = _schoolInfo;
     if (schoolInfo == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('학교 정보를 먼저 선택해주세요.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('학교 정보를 먼저 선택해주세요.')));
       return;
     }
 
@@ -70,23 +71,23 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
     final confirmPassword = _confirmPasswordController.text;
 
     if (roomName.length < 2) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('방 이름은 2글자 이상 입력해주세요.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('방 이름은 2글자 이상 입력해주세요.')));
       return;
     }
 
     if (roomPassword.length < 4) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('방 비밀번호는 4자 이상 입력해주세요.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('방 비밀번호는 4자 이상 입력해주세요.')));
       return;
     }
 
     if (roomPassword != confirmPassword) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('방 비밀번호 확인이 일치하지 않아요.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('방 비밀번호 확인이 일치하지 않아요.')));
       return;
     }
 
@@ -108,10 +109,19 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
       if (!mounted) return;
 
       if (result['ok'] == true) {
+        final roomInfo = result['room'] as Map<String, dynamic>? ?? {};
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('joined_room_info', jsonEncode(roomInfo));
+        if (!mounted) return;
+
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(result['message'] as String? ?? '방이 생성됐어요.')),
         );
-        Navigator.of(context).pop();
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (_) => JoinedRoomScreen(roomInfo: roomInfo),
+          ),
+        );
         return;
       }
 
@@ -146,9 +156,12 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         ? '학교 정보 없음'
         : '${_schoolInfo!.schoolName} (${_schoolInfo!.grade})';
     final roomNameValid = _isRoomNameValid(_roomNameController.text);
-    final roomPasswordValid = _isRoomPasswordValid(_roomPasswordController.text);
+    final roomPasswordValid = _isRoomPasswordValid(
+      _roomPasswordController.text,
+    );
     final passwordMatches = _isPasswordConfirmed();
-    final canSubmit = !_isLoading &&
+    final canSubmit =
+        !_isLoading &&
         _schoolInfo != null &&
         roomNameValid &&
         roomPasswordValid &&
@@ -156,10 +169,7 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
         _confirmPasswordController.text.isNotEmpty;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('방 만들기'),
-        centerTitle: true,
-      ),
+      appBar: AppBar(title: const Text('방 만들기'), centerTitle: true),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -204,7 +214,8 @@ class _CreateRoomScreenState extends State<CreateRoomScreen> {
                 border: OutlineInputBorder(),
               ),
             ),
-            if (!roomPasswordValid && _roomPasswordController.text.isNotEmpty) ...[
+            if (!roomPasswordValid &&
+                _roomPasswordController.text.isNotEmpty) ...[
               const SizedBox(height: 8),
               const Text(
                 '방 비밀번호는 4자 이상 입력해주세요.',

@@ -96,6 +96,35 @@ class RoomApiService {
     };
   }
 
+  Future<Map<String, dynamic>> listRooms({required String schoolCode}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString(_tokenKey);
+    if (token == null || token.isEmpty) {
+      return {'ok': false, 'message': '로그인 정보가 없어요. 다시 로그인해주세요.'};
+    }
+
+    final response = await http.post(
+      Uri.parse('$baseUrl/rooms/list'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'schoolCode': schoolCode}),
+    );
+
+    final body = _decodeJson(response.body);
+    if (response.statusCode >= 400 || body['success'] != true) {
+      return {'ok': false, 'message': body['message'] ?? '방 목록을 불러오지 못했어요.'};
+    }
+
+    return {
+      'ok': true,
+      'rooms': (body['rooms'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .toList(),
+    };
+  }
+
   Future<Map<String, dynamic>> leaveRoom({required String roomId}) async {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString(_tokenKey);
