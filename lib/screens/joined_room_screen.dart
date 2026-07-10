@@ -4,9 +4,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/room_api_service.dart';
 
 class JoinedRoomScreen extends StatefulWidget {
-  const JoinedRoomScreen({super.key, required this.roomInfo});
+  const JoinedRoomScreen({super.key, required this.roomInfo, this.enterMessage});
 
   final Map<String, dynamic> roomInfo;
+  final String? enterMessage;
 
   @override
   State<JoinedRoomScreen> createState() => _JoinedRoomScreenState();
@@ -15,6 +16,19 @@ class JoinedRoomScreen extends StatefulWidget {
 class _JoinedRoomScreenState extends State<JoinedRoomScreen> {
   final RoomApiService _roomApiService = RoomApiService();
   bool _isLeaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final message = widget.enterMessage;
+    if (message == null || message.isEmpty) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    });
+  }
 
   Future<void> _leaveRoom() async {
     final roomId = widget.roomInfo['id'] as String? ?? '';

@@ -121,15 +121,13 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
         );
         if (!mounted) return;
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(result['message'] as String? ?? '방 입장에 성공했어요.'),
-          ),
-        );
         final roomInfo = result['room'] as Map<String, dynamic>? ?? {};
         Navigator.of(context).pushReplacement(
           MaterialPageRoute(
-            builder: (_) => JoinedRoomScreen(roomInfo: roomInfo),
+            builder: (_) => JoinedRoomScreen(
+              roomInfo: roomInfo,
+              enterMessage: result['message'] as String? ?? '방 입장에 성공했어요.',
+            ),
           ),
         );
         return;
@@ -159,57 +157,36 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
     }
 
     final passwordController = TextEditingController();
-    var isSubmitting = false;
-
     final password = await showDialog<String>(
       context: context,
       builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (dialogContext, setDialogState) {
-            final canSubmit =
-                !isSubmitting && passwordController.text.length >= 4;
-
-            return AlertDialog(
-              title: Text(roomName),
-              content: TextField(
-                controller: passwordController,
-                onChanged: (_) => setDialogState(() {}),
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: '방 비밀번호',
-                  hintText: '4자 이상',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: isSubmitting
-                      ? null
-                      : () => Navigator.of(dialogContext).pop(),
-                  child: const Text('취소'),
-                ),
-                FilledButton(
-                  onPressed: canSubmit
-                      ? () {
-                          setDialogState(() {
-                            isSubmitting = true;
-                          });
-                          Navigator.of(
-                            dialogContext,
-                          ).pop(passwordController.text);
-                        }
-                      : null,
-                  child: isSubmitting
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('완료'),
-                ),
-              ],
-            );
-          },
+        return AlertDialog(
+          title: Text(roomName),
+          content: TextField(
+            controller: passwordController,
+            obscureText: true,
+            decoration: const InputDecoration(
+              labelText: '방 비밀번호',
+              hintText: '4자 이상',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('취소'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final input = passwordController.text;
+                if (input.length < 4) {
+                  return;
+                }
+                Navigator.of(dialogContext).pop(input);
+              },
+              child: const Text('완료'),
+            ),
+          ],
         );
       },
     );
@@ -317,18 +294,20 @@ class _JoinRoomScreenState extends State<JoinRoomScreen> {
                 final roomName = room['roomName'] as String? ?? '이름 없는 방';
                 final schoolName = room['schoolName'] as String? ?? '';
                 final grade = room['grade'] as String? ?? '';
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  decoration: BoxDecoration(
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Material(
                     color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.black12),
-                  ),
-                  child: ListTile(
-                    leading: const Icon(Icons.lock_outline),
-                    title: Text(roomName),
-                    subtitle: Text('$schoolName · $grade'),
-                    onTap: _isLoading ? null : () => _showPasswordDialog(room),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: BorderSide(color: Colors.black12),
+                    ),
+                    child: ListTile(
+                      leading: const Icon(Icons.lock_outline),
+                      title: Text(roomName),
+                      subtitle: Text('$schoolName · $grade'),
+                      onTap: _isLoading ? null : () => _showPasswordDialog(room),
+                    ),
                   ),
                 );
               }),
