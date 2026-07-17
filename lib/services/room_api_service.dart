@@ -149,6 +149,83 @@ class RoomApiService {
     return {'ok': true, 'message': body['message'] ?? '방에서 나갔어요.'};
   }
 
+  Future<Map<String, dynamic>> createRoomInvite({required String roomId}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString(_tokenKey);
+    if (token == null || token.isEmpty) {
+      return {'ok': false, 'message': '로그인 정보가 없어요. 다시 로그인해주세요.'};
+    }
+
+    final response = await http.post(
+      Uri.parse('$baseUrl/rooms/invite/create'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'roomId': roomId}),
+    );
+
+    final body = _decodeJson(response.body);
+    if (response.statusCode >= 400 || body['success'] != true) {
+      return {'ok': false, 'message': body['message'] ?? '초대 링크 생성에 실패했어요.'};
+    }
+
+    final invite = body['invite'] as Map<String, dynamic>? ?? const <String, dynamic>{};
+    final inviteLink = invite['inviteLink'] as String? ?? '';
+    if (inviteLink.isEmpty) {
+      return {'ok': false, 'message': '초대 링크 생성 결과가 올바르지 않아요.'};
+    }
+
+    return {
+      'ok': true,
+      'message': body['message'] ?? '초대 링크를 만들었어요.',
+      'inviteLink': inviteLink,
+      'expiresAt': invite['expiresAt'],
+    };
+  }
+
+  Future<Map<String, dynamic>> useRoomInvite({required String inviteToken}) async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString(_tokenKey);
+    if (token == null || token.isEmpty) {
+      return {'ok': false, 'message': '로그인 정보가 없어요. 다시 로그인해주세요.'};
+    }
+
+    final response = await http.post(
+      Uri.parse('$baseUrl/rooms/invite/use'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode({'token': inviteToken}),
+    );
+
+    final body = _decodeJson(response.body);
+    if (response.statusCode >= 400 || body['success'] != true) {
+      return {'ok': false, 'message': body['message'] ?? '초대 링크 입장에 실패했어요.'};
+    }
+
+    final room = body['room'] as Map<String, dynamic>? ?? const <String, dynamic>{};
+    if (room.isEmpty) {
+      return {'ok': false, 'message': '방 정보가 비어 있어요. 다시 시도해주세요.'};
+    }
+
+    final schoolInfo =
+        body['schoolInfo'] as Map<String, dynamic>? ?? const <String, dynamic>{};
+
+    await prefs.setString('joined_room_info', jsonEncode(room));
+    if (schoolInfo.isNotEmpty) {
+      await prefs.setString('school_info', jsonEncode(schoolInfo));
+    }
+
+    return {
+      'ok': true,
+      'message': body['message'] ?? '초대 링크로 방에 입장했어요.',
+      'room': room,
+      'schoolInfo': schoolInfo,
+    };
+  }
+
   Map<String, dynamic> _decodeJson(String source) {
     if (source.isEmpty) {
       return <String, dynamic>{};

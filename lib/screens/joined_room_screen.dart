@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/room_api_service.dart';
@@ -15,6 +16,7 @@ class JoinedRoomScreen extends StatefulWidget {
 
 class _JoinedRoomScreenState extends State<JoinedRoomScreen> {
   final RoomApiService _roomApiService = RoomApiService();
+  bool _isCopyingInvite = false;
   bool _isLeaving = false;
 
   @override
@@ -78,6 +80,59 @@ class _JoinedRoomScreenState extends State<JoinedRoomScreen> {
     }
   }
 
+  Future<void> _copyInviteLink() async {
+    final roomId = widget.roomInfo['id'] as String? ?? '';
+    if (roomId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('방 정보를 찾지 못했어요. 다시 로그인해주세요.')),
+      );
+      return;
+    }
+
+    setState(() {
+      _isCopyingInvite = true;
+    });
+
+    try {
+      final result = await _roomApiService.createRoomInvite(roomId: roomId);
+      if (!mounted) return;
+
+      if (result['ok'] != true) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(result['message'] as String? ?? '초대 링크 생성에 실패했어요.'),
+          ),
+        );
+        return;
+      }
+
+      final inviteLink = result['inviteLink'] as String? ?? '';
+      if (inviteLink.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('초대 링크가 비어 있어요. 다시 시도해주세요.')),
+        );
+        return;
+      }
+
+      await Clipboard.setData(ClipboardData(text: inviteLink));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('1주일 동안 유효한 초대 링크를 복사했어요.')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('초대 링크 생성 중 문제가 생겼어요. 다시 시도해주세요.')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isCopyingInvite = false;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final roomName = widget.roomInfo['roomName'] as String? ?? '방 이름 없음';
@@ -121,6 +176,21 @@ class _JoinedRoomScreenState extends State<JoinedRoomScreen> {
             const SizedBox(height: 16),
             const Text('다음 단계에서 이 화면에 공지/질문/과제 게시판을 붙일 예정이에요.'),
             const SizedBox(height: 24),
+            SizedBox(
+              height: 52,
+              child: FilledButton.icon(
+                onPressed: _isCopyingInvite ? null : _copyInviteLink,
+                icon: _isCopyingInvite
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.link),
+                label: Text(_isCopyingInvite ? '초대 링크 만드는 중...' : '초대 링크 복사'),
+              ),
+            ),
+            const SizedBox(height: 12),
             SizedBox(
               height: 52,
               child: OutlinedButton(

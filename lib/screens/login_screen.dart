@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'signup_screen.dart';
 import '../services/auth_api_service.dart';
+import '../services/room_api_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -15,6 +16,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _idController = TextEditingController();
   final TextEditingController _pwController = TextEditingController();
   final AuthApiService _authApiService = AuthApiService();
+  final RoomApiService _roomApiService = RoomApiService();
 
   bool _isLoading = false;
 
@@ -59,6 +61,36 @@ class _LoginScreenState extends State<LoginScreen> {
         
         if (!mounted) return;
         
+        final pendingInviteToken = prefs.getString('pending_invite_token');
+        if (pendingInviteToken != null && pendingInviteToken.isNotEmpty) {
+          final inviteResult = await _roomApiService.useRoomInvite(
+            inviteToken: pendingInviteToken,
+          );
+          if (!mounted) return;
+
+          if (inviteResult['ok'] == true) {
+            await prefs.remove('pending_invite_token');
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  inviteResult['message'] as String? ?? '초대 링크로 방에 입장했어요.',
+                ),
+              ),
+            );
+            Navigator.of(context).pushReplacementNamed('/home');
+            return;
+          }
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                inviteResult['message'] as String? ?? '초대 링크 입장에 실패했어요.',
+              ),
+            ),
+          );
+        }
+
         // 학교 정보가 없으면 학교 선택 화면으로, 있으면 홈 화면으로 이동
         if (schoolInfo == null || schoolInfo.isEmpty) {
           Navigator.of(context).pushReplacementNamed('/school-selection');

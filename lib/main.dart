@@ -1,12 +1,13 @@
+import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'screens/login_screen.dart';
 import 'screens/signup_screen.dart';
-import 'screens/email_verification_screen.dart';
 import 'screens/school_selection_screen.dart';
 import 'screens/room_hub_screen.dart';
+import 'services/room_api_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -84,6 +85,8 @@ class _StartupScreen extends StatefulWidget {
 }
 
 class _StartupScreenState extends State<_StartupScreen> {
+  final RoomApiService _roomApiService = RoomApiService();
+
   @override
   void initState() {
     super.initState();
@@ -92,8 +95,29 @@ class _StartupScreenState extends State<_StartupScreen> {
 
   Future<void> _checkAndRoute() async {
     final prefs = await SharedPreferences.getInstance();
+    final inviteToken = await _readInitialInviteToken();
+    if (inviteToken != null && inviteToken.isNotEmpty) {
+      await prefs.setString('pending_invite_token', inviteToken);
+    }
+
     final token = prefs.getString('auth_token');
     final schoolInfo = prefs.getString('school_info');
+    final pendingInviteToken = prefs.getString('pending_invite_token');
+
+    if (token != null &&
+        token.isNotEmpty &&
+        pendingInviteToken != null &&
+        pendingInviteToken.isNotEmpty) {
+      final inviteResult = await _roomApiService.useRoomInvite(
+        inviteToken: pendingInviteToken,
+      );
+      if (inviteResult['ok'] == true) {
+        await prefs.remove('pending_invite_token');
+        if (!mounted) return;
+        Navigator.of(context).pushReplacementNamed('/home');
+        return;
+      }
+    }
 
     if (!mounted) return;
 
@@ -107,6 +131,28 @@ class _StartupScreenState extends State<_StartupScreen> {
       // 로그인 + 학교 정보 있음 → 홈 화면 (로그인 화면 스킵)
       Navigator.of(context).pushReplacementNamed('/home');
     }
+  }
+
+  Future<String?> _readInitialInviteToken() async {
+    try {
+      final uri = await AppLinks().getInitialLink();
+      if (uri == null) {
+        return null;
+      }
+      return _extractInviteToken(uri);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String? _extractInviteToken(Uri uri) {
+    if (uri.scheme == 'classnotice' && uri.host == 'invite') {
+      final token = uri.queryParameters['token']?.trim();
+      if (token != null && token.isNotEmpty) {
+        return token;
+      }
+    }
+    return null;
   }
 
   @override
