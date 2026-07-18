@@ -5,7 +5,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../services/room_api_service.dart';
 
 class JoinedRoomScreen extends StatefulWidget {
-  const JoinedRoomScreen({super.key, required this.roomInfo, this.enterMessage});
+  const JoinedRoomScreen({
+    super.key,
+    required this.roomInfo,
+    this.enterMessage,
+  });
 
   final Map<String, dynamic> roomInfo;
   final String? enterMessage;
@@ -28,7 +32,9 @@ class _JoinedRoomScreenState extends State<JoinedRoomScreen> {
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
     });
   }
 
@@ -116,9 +122,9 @@ class _JoinedRoomScreenState extends State<JoinedRoomScreen> {
 
       await Clipboard.setData(ClipboardData(text: inviteLink));
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('1주일 동안 유효한 초대 링크를 복사했어요.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('1주일 동안 유효한 초대 링크를 복사했어요.')));
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -156,19 +162,82 @@ class _JoinedRoomScreenState extends State<JoinedRoomScreen> {
                 color: Theme.of(context).colorScheme.primaryContainer,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Stack(
                 children: [
-                  Text(roomName, style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: 8),
-                  Text(
-                    '$schoolName · $grade',
-                    style: Theme.of(context).textTheme.bodyLarge,
+                  Padding(
+                    padding: const EdgeInsets.only(right: 126),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          roomName,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '$schoolName · $grade',
+                          style: Theme.of(context).textTheme.bodyLarge,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '현재 이 방에 입장한 상태예요.',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    '현재 이 방에 입장한 상태예요.',
-                    style: Theme.of(context).textTheme.bodyMedium,
+                  Positioned(
+                    top: 0,
+                    right: 0,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        OutlinedButton(
+                          onPressed: _isLeaving ? null : _leaveRoom,
+                          style: OutlinedButton.styleFrom(
+                            fixedSize: const Size(112, 38),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          child: _isLeaving
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Text('방 나가기'),
+                        ),
+                        const SizedBox(height: 8),
+                        FilledButton.icon(
+                          onPressed: _isCopyingInvite ? null : _copyInviteLink,
+                          style: FilledButton.styleFrom(
+                            fixedSize: const Size(112, 38),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          icon: _isCopyingInvite
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.link, size: 16),
+                          label: Text(_isCopyingInvite ? '생성 중' : '초대 링크'),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -176,34 +245,6 @@ class _JoinedRoomScreenState extends State<JoinedRoomScreen> {
             const SizedBox(height: 16),
             const Text('다음 단계에서 이 화면에 공지/질문/과제 게시판을 붙일 예정이에요.'),
             const SizedBox(height: 24),
-            SizedBox(
-              height: 52,
-              child: FilledButton.icon(
-                onPressed: _isCopyingInvite ? null : _copyInviteLink,
-                icon: _isCopyingInvite
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.link),
-                label: Text(_isCopyingInvite ? '초대 링크 만드는 중...' : '초대 링크 복사'),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 52,
-              child: OutlinedButton(
-                onPressed: _isLeaving ? null : _leaveRoom,
-                child: _isLeaving
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('방 나가기'),
-              ),
-            ),
           ],
         ),
       ),

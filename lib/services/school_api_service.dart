@@ -1,15 +1,17 @@
 import 'dart:convert';
-import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:http/http.dart' as http;
 import '../models/school_model.dart';
 
 class SchoolApiService {
-  // NEIS API 기본 URL
-  static const String _baseUrl = 'https://open.neis.go.kr/hub/schoolInfo';
+  static const String _defaultBaseUrl =
+      'https://class-notice-api-h7emeegnhsc0b8dx.eastasia-01.azurewebsites.net/api';
 
-  // API 키는 .env 파일에서 불러오기
-  static String _getApiKey() {
-    return dotenv.env['NEIS_API_KEY'] ?? '';
+  static String _getBaseUrl() {
+    final envBaseUrl = const String.fromEnvironment('API_BASE_URL');
+    if (envBaseUrl.isNotEmpty) {
+      return envBaseUrl;
+    }
+    return _defaultBaseUrl;
   }
 
   // 학교 종류 코드 → 이름 매핑 (NEIS API에 전달할 때 사용)
@@ -50,59 +52,43 @@ class SchoolApiService {
     String? schoolName,
   }) async {
     try {
-      final String apiKey = _getApiKey();
-      if (apiKey.isEmpty) {
-        throw Exception('NEIS_API_KEY가 .env 파일에 없습니다.');
-      }
-
-      // schoolLevel code를 name으로 변환 (NEIS API는 학교 종류명을 사용)
-      final String schoolLevelName = _schoolLevelCodeToName[schoolLevel] ?? '';
-      if (schoolLevelName.isEmpty) {
+      final String normalizedLevel = schoolLevel.trim().toUpperCase();
+      if (!_schoolLevelCodeToName.containsKey(normalizedLevel)) {
         throw Exception('잘못된 학교 종류입니다.');
       }
 
-      // NEIS API 호출 - Uri.https()로 한글 자동 인코딩
-      final uri = Uri.https('open.neis.go.kr', '/hub/schoolInfo', {
-        'KEY': apiKey,
-        'Type': 'json',
-        'pIndex': '1',
-        'pSize': '50',
-        'ATPT_OFCDC_SC_CODE': province,
-        'SCHUL_KND_SC_NM': schoolLevelName,
-        // 학교 이름이 있으면 서버에서 바로 필터링 (결과 수 줄어서 빠름)
-        if (schoolName != null && schoolName.isNotEmpty) 'SCHUL_NM': schoolName,
-      });
-
-      final response = await http.get(uri).timeout(
-        const Duration(seconds: 10),
-        onTimeout: () => throw Exception('API 요청 시간 초과 (10초)'),
-      );
+      final uri = Uri.parse('${_getBaseUrl()}/schools/search');
+      final response = await http
+          .post(
+            uri,
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'province': province,
+              'schoolLevel': normalizedLevel,
+              if (schoolName != null && schoolName.isNotEmpty)
+                'schoolName': schoolName,
+            }),
+          )
+          .timeout(
+            const Duration(seconds: 10),
+            onTimeout: () => throw Exception('API 요청 시간 초과 (10초)'),
+          );
 
       if (response.statusCode == 200) {
         final Map<String, dynamic> data = jsonDecode(response.body);
-
-        // NEIS API 응답에 에러 코드가 있으면 빈 목록 반환
-        if (data.containsKey('RESULT')) {
-          final code = data['RESULT']['CODE'] as String? ?? '';
-          if (code != 'INFO-000') return [];
+        if (data['success'] != true) {
+          throw Exception(data['message'] ?? '학교 검색에 실패했어요.');
         }
 
-        // NEIS API 응답 구조: { "schoolInfo": [ {head}, {row: [...]} ] }
-        if (data.containsKey('schoolInfo')) {
-          final List<dynamic> rowSection = data['schoolInfo'];
-          // 두 번째 항목이 실제 데이터
-          final rows = rowSection.length > 1
-              ? (rowSection[1]['row'] as List<dynamic>? ?? [])
-              : [];
-          return rows
-              .map((json) => School.fromJson(json as Map<String, dynamic>))
-              .toList();
-        }
-
-        return [];
-      } else {
-        throw Exception('API 호출 실패: ${response.statusCode}');
+        final List<dynamic> rows =
+            data['schools'] as List<dynamic>? ?? const [];
+        return rows
+            .whereType<Map<String, dynamic>>()
+            .map(School.fromJson)
+            .toList();
       }
+      final body = jsonDecode(response.body) as Map<String, dynamic>;
+      throw Exception(body['message'] ?? 'API 호출 실패: ${response.statusCode}');
     } catch (e) {
       throw Exception('학교 검색 오류: $e');
     }
